@@ -1,0 +1,78 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<title>Elsewhere</title>
+<link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/maplibre-gl@5.6.0/dist/maplibre-gl.css">
+<script src="https://cdn.jsdelivr.net/npm/maplibre-gl@5.6.0/dist/maplibre-gl.js"></script>
+<style>
+*{box-sizing:border-box}
+html,body{margin:0;height:100%;background:#0d2b45;color:#fff;font:16px system-ui,sans-serif}
+body{display:flex;flex-direction:column}
+form,#actions{display:flex;gap:8px;padding:10px}
+#map{flex:1;min-height:0}
+input,button,a.btn{font:inherit;border:0;border-radius:12px;padding:12px 14px;min-width:0}
+input{flex:1;background:#fff;color:#0d2b45}
+button,a.btn{background:#ffcf4a;color:#0d2b45;font-weight:600;text-align:center;text-decoration:none}
+#actions>*{flex:1}
+#msg{padding:0 12px 6px}
+#photos{display:flex;gap:8px;overflow-x:auto;padding:0 10px calc(10px + env(safe-area-inset-bottom))}
+#photos img{height:110px;border-radius:8px;display:block}
+</style>
+</head>
+<body>
+<form id="search"><input id="q" placeholder="Where to?" aria-label="Place to visit"><button>Go</button></form>
+<div id="map"></div>
+<div id="actions">
+  <button id="surprise">Surprise me</button>
+  <a class="btn" id="street" target="_blank" rel="noopener" hidden>Street View</a>
+</div>
+<div id="msg" role="status">Search for any place.</div>
+<div id="photos"></div>
+<script>
+const $ = id => document.getElementById(id);
+const places = ['Eiffel Tower','Taj Mahal','Machu Picchu','Colosseum, Rome','Sydney Opera House','Petra, Jordan','Golden Gate Bridge','Santorini','Pyramids of Giza','Times Square'];
+const map = new maplibregl.Map({ container: 'map', style: 'https://tiles.openfreemap.org/styles/liberty', center: [78, 22], zoom: 1.5 });
+map.on('style.load', () => map.setProjection({ type: 'globe' }));
+let latest = 0;
+
+async function visit(name) {
+  const id = ++latest;
+  $('msg').textContent = 'Flying to ' + name + '…';
+  $('photos').textContent = '';
+  try {
+    const found = await (await fetch('https://nominatim.openstreetmap.org/search?format=json&limit=1&q=' + encodeURIComponent(name))).json();
+    if (id !== latest) return;
+    if (!found.length) { $('msg').textContent = 'Could not find that place. Try adding the country.'; return; }
+    const lat = +found[0].lat, lng = +found[0].lon;
+    map.flyTo({ center: [lng, lat], zoom: 16, pitch: 60, duration: 5000 });
+    $('msg').textContent = found[0].display_name;
+    $('street').href = 'https://www.google.com/maps/@?api=1&map_action=pano&viewpoint=' + lat + ',' + lng;
+    $('street').hidden = false;
+    const url = 'https://commons.wikimedia.org/w/api.php?action=query&format=json&origin=*&generator=geosearch&ggsnamespace=6&ggslimit=15&ggsradius=1000&ggscoord=' + lat + '%7C' + lng + '&prop=imageinfo&iiprop=url&iiurlwidth=330';
+    const data = await (await fetch(url)).json();
+    if (id !== latest) return;
+    for (const page of Object.values(data.query?.pages || {})) {
+      const info = page.imageinfo?.[0];
+      if (!info) continue;
+      const link = document.createElement('a');
+      link.href = info.descriptionurl;
+      link.target = '_blank';
+      link.rel = 'noopener';
+      const img = document.createElement('img');
+      img.src = info.thumburl;
+      img.alt = page.title.replace('File:', '');
+      link.appendChild(img);
+      $('photos').appendChild(link);
+    }
+  } catch (e) {
+    $('msg').textContent = 'Something did not load. Check your internet and try again.';
+  }
+}
+
+$('search').onsubmit = e => { e.preventDefault(); $('q').blur(); if ($('q').value.trim()) visit($('q').value.trim()); };
+$('surprise').onclick = () => visit(places[Math.floor(Math.random() * places.length)]);
+</script>
+</body>
+</html>
